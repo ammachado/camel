@@ -46,6 +46,10 @@ public class CallableStatementWrapper implements StatementWrapper {
 
     BatchCallableStatementCreatorFactory batchFactory;
 
+    List<InParameter> batchParams;
+
+    boolean batchSimpleExpression;
+
     public CallableStatementWrapper(String template, CallableStatementWrapperFactory wrapperFactory) {
         this.factory = wrapperFactory;
         this.template = template;
@@ -108,27 +112,26 @@ public class CallableStatementWrapper implements StatementWrapper {
 
         if (this.batchFactory == null) {
             this.batchFactory = factory.getTemplateForBatch(template);
-        }
 
-        //only IN-parameters supported by template
-        List<InParameter> params = new ArrayList<>();
-        boolean simpleExpression = false;
-        for (Object param : this.batchFactory.getTemplate().getParameterList()) {
-            InParameter inputParameter = (InParameter) param;
-            params.add(inputParameter);
-            simpleExpression |= inputParameter.isSimpleExpression();
+            //only IN-parameters supported by template
+            this.batchParams = new ArrayList<>();
+            for (Object param : this.batchFactory.getTemplate().getParameterList()) {
+                InParameter inputParameter = (InParameter) param;
+                this.batchParams.add(inputParameter);
+                this.batchSimpleExpression |= inputParameter.isSimpleExpression();
+            }
         }
 
         // a simple expression such as ${body} must refer to the batch item and not to the whole message body, so
         // evaluate it on a copy of the exchange with the item as body; the copy is not needed for :#name parameters
         Exchange itemExchange = exchange;
-        if (simpleExpression) {
+        if (batchSimpleExpression) {
             itemExchange = ExchangeHelper.createCopy(exchange, true);
             itemExchange.getMessage().setBody(value);
         }
 
         Map<String, Object> batchValues = new HashMap<>();
-        for (InParameter inputParameter : params) {
+        for (InParameter inputParameter : batchParams) {
             Object paramValue = inputParameter.getValueExtractor().eval(itemExchange, value);
             batchValues.put(inputParameter.getName(), paramValue);
         }
